@@ -1110,7 +1110,7 @@ pub fn right_rail(app: &mut PdfCraftApp, ui: &mut egui::Ui) {
                 page_display = egui::Popup::menu(&resp)
                     .show(|ui| {
                         ui.set_min_width(220.0);
-                        rail_view_menu(ui, view)
+                        rail_view_menu(ui, view, app.show_rulers, app.full_screen_with_menu_bar)
                     })
                     .and_then(|r| r.inner);
                 let tip = crate::commands::key_tip(ui.ctx(), tl!("Rotate view clockwise ({key})"), crate::commands::ROTATE_CW);
@@ -1274,7 +1274,7 @@ fn page_display_menu(ui: &mut egui::Ui, view: &DocView) -> Option<&'static str> 
 
 /// The rail's Page display menu: Acrobat's view choices around the page display. Zoom changes
 /// apply at once; the command a click asks for is returned for the caller to run.
-fn rail_view_menu(ui: &mut egui::Ui, view: &mut DocView) -> Option<&'static str> {
+fn rail_view_menu(ui: &mut egui::Ui, view: &mut DocView, mut rulers: bool, mut workspace_full_screen: bool) -> Option<&'static str> {
     let mut picked = None;
     for (id, label) in [("view.fit_width_scrolling", "Fit to width scrolling"), ("view.fit_one_page", "Fit one full page")] {
         if ui.button(tl!(label)).clicked() {
@@ -1295,7 +1295,13 @@ fn rail_view_menu(ui: &mut egui::Ui, view: &mut DocView) -> Option<&'static str>
     }
     ui.separator();
     picked = page_display_menu(ui, view).or(picked);
+    if ui.add(widgets::checkbox(&mut rulers, tl!("Rulers"))).changed() {
+        picked = Some("view.rulers");
+    }
     ui.separator();
+    if ui.add(widgets::checkbox(&mut workspace_full_screen, tl!("Full screen mode with menu bar"))).changed() {
+        picked = Some("view.full_screen_with_menu_bar");
+    }
     for (id, label) in [("view.read_mode", "Read mode"), ("view.full_screen", "Full screen mode")] {
         if ui.button(tl!(label)).clicked() {
             picked = Some(id);

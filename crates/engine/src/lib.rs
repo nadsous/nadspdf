@@ -32,14 +32,17 @@ mod error;
 pub mod export;
 pub mod field_table;
 mod fill_sign;
+pub mod find_replace;
 mod history;
 pub mod js;
 mod layers;
 pub mod links;
+mod live_scripts;
 pub mod model3d;
 mod object_clip;
 pub mod ocr;
 mod open;
+pub mod open_parameters;
 pub mod optimizer;
 mod page_filter;
 mod pictures;
@@ -47,6 +50,7 @@ pub mod print_raster;
 pub mod printcheck;
 mod protection;
 pub mod rasterize;
+mod rename;
 mod rich_copy;
 pub mod scan_clean;
 mod scan_colours;
@@ -55,7 +59,9 @@ mod session;
 pub mod signature_image;
 pub mod signature_scan;
 mod sources;
+pub mod spooler;
 mod stamp_preview;
+pub mod suggest_outline;
 #[cfg(test)]
 mod test_hooks;
 pub mod text_fonts;
@@ -72,6 +78,7 @@ use std::sync::Arc;
 pub use links::{
     MAX_REMOTE_DOCUMENT_BYTES, RemoteDocumentPathError, read_remote_document, remote_document_path_is_absolute, resolve_remote_document_path,
 };
+pub use live_scripts::{MAX_TIMER_RUNS, ScriptRun};
 pub use pdfcraft_edit::strip_subset_tag;
 pub use rich_copy::RichCopy;
 pub use signature_image::{ImageSignaturePreview, SignatureImage};
@@ -91,7 +98,7 @@ pub use pdfcraft_organize::view::{InitialView, Layout as InitialLayout, Magnific
 
 pub use pdfcraft_convert::{ConvertError, Report as ConvertReport};
 pub use pdfcraft_cos::{Algorithm, civil_from_days};
-pub use pdfcraft_create::{CreateError, ImageResolution, decode_text};
+pub use pdfcraft_create::{CreateError, IMAGE_EXTENSIONS, ImageResolution, OFFICE_EXTENSIONS, TEXT_EXTENSIONS, decode_text};
 /// What a file picked for Create (or opened, or dropped) is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SourceKind {
@@ -103,6 +110,8 @@ pub enum SourceKind {
     /// spreadsheet, CSV/TSV or HTML (`.xls` and `.doc` are recognised and refused with an
     /// explanation).
     Document,
+    /// A format requiring the optional external Office converter.
+    Office,
 }
 /// File extensions Create converts to PDF: images and plain text (`pdfcraft-create`), and Office,
 /// spreadsheet and HTML documents (`pdfcraft-convert`).
@@ -117,6 +126,11 @@ pub fn source_kind(name: &str, bytes: &[u8]) -> Option<SourceKind> {
         Some(pdfcraft_create::SourceKind::Pdf) => Some(SourceKind::Pdf),
         Some(pdfcraft_create::SourceKind::Image) => Some(SourceKind::Image),
         Some(pdfcraft_create::SourceKind::Text) => Some(SourceKind::Text),
+        // Native formats stay local and work without a LibreOffice installation.
+        Some(pdfcraft_create::SourceKind::Office) => {
+            let native = name.rsplit_once('.').is_some_and(|(_, ext)| pdfcraft_convert::EXTENSIONS.iter().any(|e| ext.eq_ignore_ascii_case(e)));
+            Some(if native { SourceKind::Document } else { SourceKind::Office })
+        }
         None => pdfcraft_convert::handles(name).then_some(SourceKind::Document),
     }
 }
@@ -192,8 +206,9 @@ pub use pictures::{MarkFile, image_dimensions};
 use pictures::{embed_image, fit_picture, mark_source, model_poster};
 use protection::unrestricted;
 pub use protection::{Changes, Printing, Protection, SecuritySummary};
+pub use rename::{RenameError, new_file_name, rename_target};
 pub use session::Session;
-pub use sources::{CombineSource, Combined, combine_source_check, source_page_count};
+pub use sources::{CombineSource, Combined, combine_source_check, office_to_pdf, source_page_count};
 use sources::{open_source, open_source_with};
 #[cfg(test)]
 use test_hooks::{
@@ -212,12 +227,12 @@ pub use pdfcraft_edit::ArrangeOrder;
 
 use clock::{local_utc_offset, parse_ymd};
 pub use doc_state::{DocId, ImageEdit, OptimizeReport, RecoverySnapshot, SplitPart, guard, merge_data_files};
-use doc_state::{LOW_RESOLUTION_PRINT_DPI, render_threads, renderer_password, signatures_of, writable};
+use doc_state::{LOW_RESOLUTION_PRINT_DPI, editor_signatures, render_threads, renderer_password, signatures_of, writable};
 
 /// The configuration of the pool that draws the viewer: the document's own, plus installed CJK
 /// fonts for fonts a PDF does not embed (`pdfcraft_render::RenderConfig::system_fonts`). Exports,
 /// printing, OCR and automation use the document configuration itself, so nothing drawn with an
-/// installed font is saved or printed (AGENTS.md §1.2, §1.4).
+/// installed font is saved or printed (licences.md; docs/development.md "Fonts and attribution").
 fn display_config(config: &pdfcraft_render::RenderConfig) -> pdfcraft_render::RenderConfig {
     config.clone().on_screen()
 }
@@ -225,5 +240,9 @@ fn display_config(config: &pdfcraft_render::RenderConfig) -> pdfcraft_render::Re
 /// How long a custom stamp's text line may be, in characters (#1741).
 pub const MAX_STAMP_LINE: usize = 200;
 
+#[cfg(test)]
+mod document_actions_tests;
+#[cfg(test)]
+mod link_javascript_tests;
 #[cfg(test)]
 mod tests;

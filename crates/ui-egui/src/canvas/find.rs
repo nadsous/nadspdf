@@ -1,9 +1,17 @@
-use super::{Align2, Color32, CornerRadius, DocView, Range, Rect, Stroke, Tokens, icons, theme, vec2, widgets};
+use super::{Align2, CornerRadius, DocView, Range, Rect, Stroke, Tokens, icons, theme, vec2, widgets};
 
 /// The find bar (⌘F): query, matches across the document, current match.
 #[derive(Default)]
 pub struct Find {
     pub query: String,
+    /// Set when the Replace row is first opened. An empty string deletes a match.
+    pub replacement: Option<String>,
+    /// Collapse the row without losing a replacement the user has typed.
+    pub replacement_collapsed: bool,
+    /// Stay on this edge until the bar would hide a match there.
+    pub bar_at_bottom: bool,
+    /// Pending request from the bar. True replaces all matches, false replaces the current one.
+    pub replace_all: Option<bool>,
     /// (page, glyph range) in document order.
     pub matches: Vec<(usize, Range<usize>)>,
     pub current: Option<usize>,
@@ -249,8 +257,31 @@ impl DocView {
     }
 }
 
-/// Acrobat-style floating find bar at the top-right of the document area.
-pub(super) fn find_bar(view: &mut DocView, pages: usize, area: Rect, ui: &mut egui::Ui, t: &Tokens) {
+/// Keep both fields aligned and leave space for the floating tools on the left.
+/// In a narrow pane the actions wrap under their field.
+fn replacement_row(ui: &mut egui::Ui, find: &mut Find, width: f32, field: f32, complete: bool) {
+    let Some(with) = &mut find.replacement else { return };
+    ui.horizontal_wrapped(|ui| {
+        ui.add_sized(vec2(field, 30.0), widgets::line(with).hint_text(tl!("Replace with"))).accessible_name(tl!("Replace with"));
+        let ready = find.query == find.case_query && !find.query.trim().is_empty();
+        let all = ready && complete && !find.matches.is_empty();
+        let current = ready && find.current.is_some();
+        let gap = ui.spacing().item_spacing.x;
+        let space = width - field - gap * 2.0 - widgets::pill_button_width(ui, tl!("Replace")) - widgets::pill_button_width(ui, tl!("Replace all"));
+        if space > 0.0 {
+            ui.add_space(space);
+        }
+        if ui.add_enabled_ui(current, |ui| widgets::pill_button(ui, tl!("Replace"), true)).inner.clicked() {
+            find.replace_all = Some(false);
+        }
+        if ui.add_enabled_ui(all, |ui| widgets::pill_button(ui, tl!("Replace all"), false)).inner.clicked() {
+            find.replace_all = Some(true);
+        }
+    });
+}
+
+/// Floating find bar at the top-right of the document area.
+pub(super) fn find_bar(view: &mut DocView, pages: usize, area: Rect, ui: &mut egui::Ui, t: &Tokens, can_modify: bool) {
     let Some(find) = view.find.as_mut() else { return };
     // The Search panel shows this search.
     if find.in_panel {
@@ -259,26 +290,31 @@ pub(super) fn find_bar(view: &mut DocView, pages: usize, area: Rect, ui: &mut eg
     let mut close = false;
     let mut step: Option<bool> = None;
     let searched = view.texts.len() + view.text_failed.len();
-    egui::Area::new(egui::Id::unique(("find-bar", view.pane.key)))
-        .order(egui::Order::Middle)
-        .pivot(Align2::RIGHT_TOP)
-        .fixed_pos(area.right_top() + vec2(-18.0, 12.0))
-        .show(ui.ctx(), |ui| {
+    let width = (area.width() - 112.0).clamp(240.0, 448.0);
+    let inset = area.shrink(12.0);
+    let (pivot, anchor) = if find.bar_at_bottom { (Align2::RIGHT_BOTTOM, inset.right_bottom()) } else { (Align2::RIGHT_TOP, inset.right_top()) };
+    let bar = egui::Area::new(egui::Id::unique(("find-bar", view.pane.key))).order(egui::Order::Middle).pivot(pivot).fixed_pos(anchor).show(
+        ui.ctx(),
+        |ui| {
             egui::Frame::NONE
                 .fill(t.card)
                 .stroke(Stroke::new(1.0, t.border))
                 .corner_radius(CornerRadius::same(10))
-                .shadow(egui::Shadow { offset: [0, 4], blur: 16, spread: 0, color: Color32::from_black_alpha(if t.dark() { 90 } else { 30 }) })
-                .inner_margin(egui::Margin::symmetric(10, 6))
+                .shadow(ui.style().visuals.popup_shadow)
+                .inner_margin(egui::Margin::same(9))
                 .show(ui, |ui| {
-                    ui.horizontal(|ui| {
-                        ui.add(icons::image("search", 16.0, t.text_muted));
-                        let edit = egui::TextEdit::singleline(&mut find.query)
-                            .id(find_input_id(view.pane.key))
-                            .hint_text(tl!("Find text"))
-                            .desired_width(220.0)
-                            .frame(egui::Frame::NONE);
-                        let r = ui.add(edit).accessible_name(tl!("Find text"));
+                    widgets::begin_dialog(ui);
+                    ui.set_width(width);
+                    ui.spacing_mut().item_spacing = vec2(4.0, 6.0);
+                    // Five 26-point controls and a stable result counter. Long translations
+                    // can need more space for the two actions than the navigation row does.
+                    let actions = widgets::pill_button_width(ui, tl!("Replace")) + widgets::pill_button_width(ui, tl!("Replace all")) + 8.0;
+                    let controls = if can_modify { 154.0 } else { 124.0 };
+                    let field = width - actions.max(controls + 62.0);
+                    let field = if field >= 112.0 { field } else { width };
+                    ui.horizontal_wrapped(|ui| {
+                        let edit = widgets::line(&mut find.query).id(find_input_id(view.pane.key)).hint_text(tl!("Find text"));
+                        let r = ui.add_sized(vec2(field, 30.0), edit).accessible_name(tl!("Find text"));
                         if find.focus {
                             r.request_focus();
                             find.focus = false;
@@ -309,7 +345,19 @@ pub(super) fn find_bar(view: &mut DocView, pages: usize, area: Rect, ui: &mut eg
                                 ],
                             )
                         };
-                        ui.label(egui::RichText::new(status).font(theme::regular(12.0)).color(t.text_muted));
+                        let counter_width = if field == width { width } else { width - field };
+                        let counter = egui::RichText::new(status).font(theme::regular(12.0)).color(t.text_muted);
+                        ui.add_sized(vec2(counter_width - controls, 26.0), egui::Label::new(counter).truncate());
+                        if can_modify {
+                            let shown = find.replacement.is_some() && !find.replacement_collapsed;
+                            let shortcut = crate::commands::command_shortcut_label(ui.ctx(), "edit.replace");
+                            let label = tl!("Replace…");
+                            let tip = format!("{label} ({shortcut})");
+                            if icons::labeled_button(ui, "replace", 26.0, shown, label, &tip).clicked() {
+                                find.replacement.get_or_insert_default();
+                                find.replacement_collapsed = shown;
+                            }
+                        }
                         let tip = crate::commands::key_tip(ui.ctx(), tl!("Previous ({key})"), crate::commands::FIND_PREV);
                         if icons::button(ui, "chevron-up", 26.0, false, &tip).clicked() {
                             step = Some(false);
@@ -331,8 +379,12 @@ pub(super) fn find_bar(view: &mut DocView, pages: usize, area: Rect, ui: &mut eg
                             close = true;
                         }
                     });
+                    if can_modify && !find.replacement_collapsed {
+                        replacement_row(ui, find, width, field, searched >= pages);
+                    }
                 });
-        });
+        },
+    );
     if close {
         view.find = None;
         return;
@@ -342,5 +394,66 @@ pub(super) fn find_bar(view: &mut DocView, pages: usize, area: Rect, ui: &mut eg
     }
     if let Some(forward) = step {
         view.find_step(forward);
+    }
+    // A fitted page cannot scroll a match near its edge to the centre. Use the actual
+    // bar height (including wrapped translated actions) and move only if the other
+    // edge is clear, so a short viewport never makes the bar bounce between edges.
+    if let Some(hit) = current_match_rect(view)
+        && let Some(find) = view.find.as_mut()
+    {
+        let rect = bar.response.rect;
+        let dy = if find.bar_at_bottom { inset.top() - rect.top() } else { inset.bottom() - rect.bottom() };
+        if rect.intersects(hit) && !rect.translate(vec2(0.0, dy)).intersects(hit) {
+            find.bar_at_bottom = !find.bar_at_bottom;
+            ui.ctx().request_repaint();
+        }
+    }
+}
+
+fn current_match_rect(view: &DocView) -> Option<Rect> {
+    let find = view.find.as_ref()?;
+    let (page, range) = find.matches.get(find.current?)?;
+    let first = view.glyph_screen_rect(*page, range.start)?;
+    let last = view.glyph_screen_rect(*page, range.end.checked_sub(1)?)?;
+    Some(first.union(last).expand(4.0))
+}
+
+/// Plan the edit against the same document and glyphs that produced the highlighted matches.
+pub(super) fn take_replacement(view: &mut DocView, doc: &pdfcraft_engine::Document) -> Option<String> {
+    use pdfcraft_engine::find_replace::{Replace, Which};
+    let f = view.find.as_mut()?;
+    let all = f.replace_all.take()?;
+    if view.pending_edit.is_some() {
+        return Some(tl!("Nothing replaced").to_owned());
+    }
+    let query = Replace { find: f.query.clone(), with: f.replacement.clone()?, case_sensitive: f.case_sensitive, whole_words: f.whole_words };
+    let mut found = std::collections::BTreeMap::<usize, usize>::new();
+    let which = if all {
+        for (page, _) in &f.matches {
+            let n = found.entry(*page).or_default();
+            *n = n.saturating_add(1);
+        }
+        Which::All
+    } else {
+        let (page, range) = f.matches.get(f.current?)?;
+        let glyphs = view.texts.get(page)?.glyphs.get(range.clone())?;
+        let centre = |r: [f32; 4]| [(r[0] + r[2]) / 2.0, (r[1] + r[3]) / 2.0];
+        found.insert(*page, 1);
+        Which::At { page: *page, start: centre(glyphs.first()?.rect), end: centre(glyphs.last()?.rect) }
+    };
+    let pages: Vec<_> = found.keys().copied().collect();
+    match doc.plan_replace(&pages, &query, which, Some(&found)) {
+        Err(err) => Some(err.to_string()),
+        Ok(plan) => {
+            let skipped = plan.skipped_total();
+            view.pending_edit = plan.edit;
+            if plan.replaced == 0 {
+                Some(tl!("Nothing replaced").to_owned())
+            } else if skipped > 0 {
+                Some(crate::i18n::fmt(tl!("; skipped: {n}"), &[("n", &skipped.to_string())]).trim_start_matches("; ").to_owned())
+            } else {
+                None
+            }
+        }
     }
 }

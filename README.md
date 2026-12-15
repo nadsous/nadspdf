@@ -18,6 +18,12 @@ de l'ancienne application NadsPDF (Electron, conservée dans [`legacy-electron/`
 
 ## ✨ Ce qu'il fait
 
+Le moteur PDF intègre les évolutions de [PdfCraft 0.23.2](https://github.com/storytold/pdfcraft/releases/tag/v0.23.2).
+L'interface conserve les outils de NadsPDF. Sous Windows, F11 garde les outils à l'écran
+en plein écran, Ctrl+R affiche les règles et Ctrl+Maj+H ouvre le remplacement de texte.
+Pour ouvrir aussi des fichiers .pptx, .odt, .doc ou .rtf sur le bureau, installez LibreOffice.
+Les conversions natives du tableau ci-dessous fonctionnent sans cette installation.
+
 **Lire** — rendu fidèle, recherche, sélection et copie de texte, signets, miniatures, calques,
 pièces jointes, mode lecture et plein écran, onglets multiples, pages sombres (Ctrl+Maj+D).
 
@@ -50,7 +56,7 @@ l'ordinateur.
 | **Numéros de page** | En-tête / pied de page « 1 / 10 » |
 | **Pipelines** | Enchaîner des étapes sur plusieurs fichiers (Action Wizard) |
 
-Et tout PdfCraft en plus : commentaires et annotations, formulaires (remplir et créer),
+**Autres outils repris de PdfCraft** — commentaires et annotations, formulaires (remplir et créer),
 signatures, protection par mot de passe, caviardage, OCR, comparaison de documents, filigranes,
 en-têtes/pieds de page, numérotation Bates, export Word/HTML/RTF, accessibilité, impression…
 

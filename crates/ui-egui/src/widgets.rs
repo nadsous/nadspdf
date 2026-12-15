@@ -231,6 +231,13 @@ pub fn pill_group<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) ->
     .inner
 }
 
+const PILL_BUTTON_PADDING: f32 = 26.0;
+
+/// The width a translated action will occupy, for compact rows that share space with a field.
+pub(crate) fn pill_button_width(ui: &egui::Ui, label: &str) -> f32 {
+    crate::bidi::layout_ui(ui, label, theme::medium(12.5), Color32::PLACEHOLDER).size().x + PILL_BUTTON_PADDING
+}
+
 /// Rounded pill button; `primary` fills with the accent.
 pub fn pill_button(ui: &mut egui::Ui, label: &str, primary: bool) -> Response {
     pill_button_marked(ui, label, primary, false)
@@ -246,7 +253,7 @@ pub fn pill_button_marked(ui: &mut egui::Ui, label: &str, primary: bool, marked:
     // to left even when its first strong character is Latin or a placeholder.
     let label_galley = crate::bidi::layout_ui(ui, label.to_owned(), font, text_color);
     let w = label_galley.size().x;
-    let (rect, resp) = ui.allocate_exact_size(vec2(w + 26.0, 28.0), Sense::click());
+    let (rect, resp) = ui.allocate_exact_size(vec2(w + PILL_BUTTON_PADDING, 28.0), Sense::click());
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), label));
     let press = theme::Press::track(ui, &resp);
     let (fill, stroke) = if primary {

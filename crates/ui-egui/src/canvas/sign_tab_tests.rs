@@ -70,6 +70,8 @@ fn field(name: &str, page: usize, rect: [f64; 4]) -> FormField {
             caption: None,
             list: None,
             round: false,
+            mouse_down: false,
+            mouse_up_script: None,
         }],
         actions: Default::default(),
         button: None,

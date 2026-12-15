@@ -200,7 +200,7 @@ impl PrintDraft {
                     other => other,
                 }
             }
-            Handling::Booklet => Layout::Booklet { subset: self.booklet_subset, binding: self.binding },
+            Handling::Booklet => Layout::Booklet { subset: self.booklet_subset, binding: self.binding, creep: 0.0 },
             Handling::Poster => Layout::Poster { scale: self.poster_scale, overlap: self.overlap, cut_marks: self.cut_marks },
             Handling::Label => Layout::Label { flip: self.label_flip },
         };
@@ -210,8 +210,9 @@ impl PrintDraft {
             orientation: self.orientation,
             layout,
             content: self.content,
-            raster: self.as_image.then_some(print::Raster { dpi: self.dpi, grayscale: self.grayscale }),
+            raster: self.as_image.then_some(print::Raster { dpi: self.dpi, grayscale: self.grayscale, colour: None }),
             crops: self.crops.clone(),
+            area: None,
         })
     }
 
@@ -224,6 +225,8 @@ impl PrintDraft {
     pub fn job(&self, title: &str) -> spool::Job {
         spool::Job {
             printer: self.printer.clone(),
+            grey_pages: false,
+            driver_settings: None,
             copies: self.copies.max(1),
             collate: self.collate,
             // Cut and stack needs single-sided sheets, whatever the printer's default; a booklet

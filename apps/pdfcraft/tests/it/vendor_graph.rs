@@ -48,8 +48,8 @@ fn assert_resolved(name: &str, version: &str, url: &str, rev: &str) {
 /// files remain.
 #[test]
 fn vendor_provenance_window_stack_graph_is_resolved() {
-    assert_resolved("winit", "0.30.13", "https://github.com/storytold/winit.git", "a517b3846ee8457d84ee4975110bfda6797c44dc");
-    assert_resolved("egui-wgpu", "0.37.0", "https://github.com/storytold/egui.git", "6d518fc799681571963842f95b55a6b68431b15a");
+    assert_resolved("winit", "0.30.13", "https://github.com/storytold/winit.git", "0dfcec0eb62fda5904137a63a6dd0c3d83295f45");
+    assert_resolved("egui-wgpu", "0.37.0", "https://github.com/storytold/egui.git", "f5025284445ea19c35f746d96fc0b75468b3f560");
     // Retained provenance: the audited copies and their recorded W1–W13 / E2+E3 rows.
     let readme = std::fs::read_to_string(root().join("vendor/README.md")).expect("vendor/README.md");
     for marker in ["W1–W13", "surface_fit", "catch_errors", "e9809ef54b18499bb4f2cac945719ecc2a61061b"] {
@@ -62,20 +62,21 @@ fn vendor_provenance_window_stack_graph_is_resolved() {
     }
 }
 
-/// Renderer, security and PostScript vendors are unrelated to the UI port and must stay path patches.
+/// All Hayro components patched by the workspace must resolve to the same reviewed revision.
 #[test]
 fn renderer_and_security_vendors_remain() {
-    let manifest = std::fs::read_to_string(root().join("Cargo.toml")).expect("root Cargo.toml");
-    for vendor in [
-        "vendor/hayro",
-        "vendor/hayro-interpret",
-        "vendor/hayro-syntax",
-        "vendor/hayro-cmap",
-        "vendor/hayro-jbig2",
-        "vendor/hayro-postscript",
-        "vendor/lopdf",
-        "vendor/vello_common",
+    for (name, version) in [
+        ("hayro", "0.7.1"),
+        ("hayro-interpret", "0.7.0"),
+        ("hayro-syntax", "0.7.2"),
+        ("hayro-cmap", "0.1.0"),
+        ("hayro-jbig2", "0.3.0"),
+        ("hayro-postscript", "0.1.0"),
     ] {
+        assert_resolved(name, version, "https://github.com/storytold/craft-libs", "9888a585552d872ec94734daf064f96a0a25c41e");
+    }
+    let manifest = std::fs::read_to_string(root().join("Cargo.toml")).expect("root Cargo.toml");
+    for vendor in ["vendor/lopdf", "vendor/vello_common", "vendor/vello_cpu"] {
         assert!(manifest.contains(&format!("path = \"{vendor}\"")), "{vendor} must stay a path patch");
     }
 }

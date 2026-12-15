@@ -23,15 +23,15 @@ pdfcraft-automation = { workspace = true }
 pdfcraft-extensions = { workspace = true }
 pdfcraft-platform = { workspace = true }
 base64 = "0.23"
-
-[dev-dependencies]
-# Decodes `render` output in tests/it/owner_password.rs; already a dependency of the engine.
-png = "0.18"
+craft = { workspace = true, features = ["automation", "atomic"] }
 
 [target.'cfg(unix)'.dependencies]
-# `geteuid` for `ui`'s control-file owner check: safe, so no `unsafe` libc call here.
-# Already in Cargo.lock through the GUI crates.
+# Verify ownership of NadsPDF's control file.
 rustix = { version = "1", features = ["process"] }
+
+[dev-dependencies]
+# Decodes `render` output in tests/it/owner_password.rs.
+craft-image-codecs = { workspace = true }
 
 [build-dependencies]
 # VERSIONINFO for pdfcraft-cli.exe; build.rs only uses it when targeting Windows.

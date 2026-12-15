@@ -8,7 +8,7 @@ each language.
 
 - `locales/<code>/common.tsv` and `locales/<code>/pdfcraft.tsv` are copied from
   [storytold/craft-i18n](https://github.com/storytold/craft-i18n) at the commit in
-  `../craft-i18n.rev` (575cfdef63227b14daf173b8cc87928bfdfa325e), with `PdfCraft` replaced by
+  `../craft-i18n.rev` (866aff71dd63d8369eb100b9c432b5af1400c22a), with `PdfCraft` replaced by
   `NadsPDF` in both columns, as the interface strings are. Licence: MIT OR Apache-2.0
   (`LICENSE-MIT`, `LICENSE-APACHE`, from craft-i18n).
 - `locales/<code>/nadspdf.tsv` holds NadsPDF's own rows: strings only NadsPDF has (vaults,

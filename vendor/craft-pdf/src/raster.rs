@@ -123,11 +123,6 @@ pub fn render_into<'a>(
                 InterpreterWarning::ImageDecodeFailure => 1,
                 InterpreterWarning::UnsupportedFont => 2,
                 InterpreterWarning::ContentTruncated => 4,
-                // NadsPDF: this hayro copy's further warnings, under the nearest diagnostic the
-                // shared reader reports (a colour painted in a fallback is drawn, so none).
-                InterpreterWarning::MalformedIndexedImage => 1,
-                InterpreterWarning::Type3WidthsMissing => 2,
-                InterpreterWarning::ColorFallback => 0,
             };
             sink.fetch_or(bit, Ordering::Relaxed);
             original(warning);

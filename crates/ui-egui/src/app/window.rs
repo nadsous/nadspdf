@@ -26,7 +26,7 @@ impl PdfCraftApp {
     /// Enter or leave full-screen reading (Acrobat: View ▸ Full Screen Mode, ⌘L).
     pub fn set_full_screen(&mut self, ctx: &egui::Context, on: bool) {
         self.apply_full_screen(on);
-        ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(on));
+        ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(on || self.full_screen_with_menu_bar));
     }
 
     /// The full-screen state without the window: every document shows one page (or spread) at a

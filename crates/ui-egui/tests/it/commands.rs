@@ -11,13 +11,17 @@ use pdfcraft_engine::commands::COMMANDS;
 use pdfcraft_ui_egui::{Dialog, PdfCraftApp};
 
 fn fixture(n: usize) -> Vec<u8> {
+    fixture_at(n, 150)
+}
+
+fn fixture_at(n: usize, y: usize) -> Vec<u8> {
     let mut objs: Vec<String> = vec!["<< /Type /Catalog /Pages 2 0 R >>".into()];
     let kids: Vec<String> = (0..n).map(|i| format!("{} 0 R", 4 + 2 * i)).collect();
     objs.push(format!("<< /Type /Pages /Kids [{}] /Count {n} /MediaBox [0 0 200 300] >>", kids.join(" ")));
     objs.push("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>".into());
     for i in 0..n {
         objs.push(format!("<< /Type /Page /Parent 2 0 R /Contents {} 0 R /Resources << /Font << /F1 3 0 R >> >> >>", 5 + 2 * i));
-        let body = format!("BT /F1 24 Tf 20 150 Td (Page {}) Tj ET", i + 1);
+        let body = format!("BT /F1 24 Tf 20 {y} Td (Page {}) Tj ET", i + 1);
         objs.push(format!("<< /Length {} >>\nstream\n{body}\nendstream", body.len()));
     }
     let mut out = b"%PDF-1.7\n".to_vec();
@@ -714,4 +718,145 @@ fn ctrl_tab_steps_through_the_tabs_in_order_and_wraps_around() {
     for doc in h.state().session.docs() {
         assert!(!doc.dirty, "switching tabs changes no document");
     }
+}
+
+#[test]
+fn f11_toggles_full_screen_with_menu_bar_apart_from_full_screen_mode() {
+    let mut h = harness();
+    h.ctx.set_os(OperatingSystem::Windows);
+    h.run_steps(2);
+    h.key_press(Key::F11);
+    h.run_steps(2);
+    assert!(h.state().full_screen_with_menu_bar, "F11 fills the screen");
+    assert!(!h.state().full_screen, "the tools stay: not full screen mode");
+    h.key_press(Key::F11);
+    h.run_steps(2);
+    assert!(!h.state().full_screen_with_menu_bar, "F11 again gives the window back");
+
+    h.key_press(Key::F11);
+    h.run_steps(2);
+    h.key_press_modifiers(Modifiers::COMMAND, Key::L);
+    h.run_steps(2);
+    assert!(h.state().full_screen);
+    h.key_press_modifiers(Modifiers::COMMAND, Key::L);
+    h.run_steps(2);
+    assert!(h.state().full_screen_with_menu_bar, "leaving full screen mode keeps the full-screen window");
+
+    h.key_press_modifiers(Modifiers::COMMAND, Key::L);
+    h.run_steps(2);
+    h.key_press(Key::F11);
+    h.run_steps(2);
+    assert!(!h.state().full_screen_with_menu_bar, "F11 leaves full screen mode");
+}
+
+#[test]
+fn rulers_follow_the_view_command_and_reserve_space() {
+    let mut h = harness();
+    let before = h.state().views[0].viewport_rect();
+    h.key_press_modifiers(Modifiers::COMMAND, Key::R);
+    h.run_steps(3);
+    assert!(h.state().show_rulers);
+    let after = h.state().views[0].viewport_rect();
+    assert!(after.left() > before.left() && after.top() > before.top());
+    assert!(h.state_mut().execute("view.rulers"));
+    h.run_steps(3);
+    assert_eq!(h.state().views[0].viewport_rect(), before);
+}
+
+#[test]
+fn replace_all_from_the_find_bar_is_one_undo_step() {
+    let mut h = harness();
+    h.key_press_modifiers(Modifiers::COMMAND | Modifiers::SHIFT, Key::H);
+    h.run_steps(3);
+    let find = h.state_mut().views[0].find.as_mut().unwrap();
+    find.query = "Page".into();
+    *find.replacement.as_mut().unwrap() = "Book".into();
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    while h.state().views[0].find.as_ref().unwrap().matches.len() < 3 && std::time::Instant::now() < deadline {
+        h.run_steps(2);
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    assert_eq!(h.state().views[0].find.as_ref().unwrap().matches.len(), 3);
+    h.run_steps(2);
+    h.get_by_label("Replace all").click();
+    h.run_steps(4);
+    let id = h.state().views[0].id;
+    assert!(h.state().session.get(id).unwrap().dirty);
+    h.state_mut().undo();
+    assert!(!h.state().session.get(id).unwrap().dirty);
+}
+
+#[test]
+fn find_bar_offers_replace_and_clears_the_hotbar_in_a_narrow_window() {
+    let mut h = harness();
+    h.set_size(egui::vec2(800.0, 600.0));
+    h.state_mut().set_option("left", "open").unwrap();
+    h.state_mut().execute("view.rulers");
+    h.state_mut().execute("edit.find");
+    h.run_steps(5);
+    h.get_by_label("Replace…").click();
+    h.run_steps(5);
+    let search = h.get_by_label("Find text").rect();
+    let replacement = h.get_by_label("Replace with").rect();
+    let tools = h.get_by_label("Drag hotbar").rect();
+    assert!(search.left() > tools.right() && replacement.left() > tools.right(), "{search:?} {replacement:?} {tools:?}");
+    assert!(h.get_by_label("Replace all").rect().right() <= h.state().views[0].viewport_rect().right());
+    h.get_by_label("Replace…").click();
+    h.run_steps(4);
+    assert!(h.query_by_label("Replace with").is_none());
+    h.get_by_label("Find text");
+}
+
+#[test]
+fn page_display_rail_offers_rulers_and_workspace_full_screen() {
+    let mut h = harness();
+    h.ctx.set_os(OperatingSystem::Windows);
+    for label in ["Rulers", "Full screen mode with menu bar"] {
+        h.query_all_by_label_contains("Page display:").next().unwrap().click();
+        h.run_steps(4);
+        h.get_by_label(label).click();
+        h.run_steps(4);
+    }
+    assert!(h.state().show_rulers && h.state().full_screen_with_menu_bar);
+    assert!(!h.state().full_screen);
+}
+
+#[test]
+fn replace_from_advanced_search_keeps_the_query_and_shows_both_fields() {
+    let mut h = harness();
+    h.state_mut().execute("edit.advanced_search");
+    h.run_steps(4);
+    h.state_mut().views[0].find.as_mut().unwrap().query = "Page".into();
+    h.run_steps(3);
+    h.state_mut().execute("edit.replace");
+    h.run_steps(5);
+    h.get_by_label("Find text");
+    h.get_by_label("Replace with");
+    assert_eq!(h.state().views[0].find.as_ref().unwrap().query, "Page");
+}
+
+#[test]
+fn replacement_bar_leaves_the_top_match_visible() {
+    let mut h = Harness::builder().with_size(egui::vec2(800.0, 600.0)).build_eframe(|_cc| {
+        let mut app = PdfCraftApp::new();
+        app.set_option("language", "en").unwrap();
+        app.open_bytes("top.pdf", None, fixture_at(1, 268)).unwrap();
+        app.set_option("left", "open").unwrap();
+        app
+    });
+    h.run_steps(5);
+    h.state_mut().execute("view.rulers");
+    h.state_mut().execute("edit.replace");
+    h.state_mut().views[0].find.as_mut().unwrap().query = "Page".into();
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    while h.state().views[0].find.as_ref().unwrap().current.is_none() && std::time::Instant::now() < deadline {
+        h.run_steps(2);
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    h.run_steps(6);
+    let view = &h.state().views[0];
+    let glyph = view.glyph_screen_rect(0, 0).unwrap();
+    let bar = h.get_by_label("Find text").rect().union(h.get_by_label("Replace all").rect());
+    assert!(view.viewport_rect().contains(glyph.center()));
+    assert!(!bar.intersects(glyph), "{bar:?} covers {glyph:?}");
 }

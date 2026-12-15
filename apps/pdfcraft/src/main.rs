@@ -226,6 +226,10 @@ fn open_in_new_window(path: &std::path::Path, at: Option<[f32; 2]>) -> Result<()
 }
 
 fn main() -> eframe::Result {
+    if let Some(code) = pdfcraft_platform::crypto_env::run_without_cpu_override() {
+        std::process::exit(code);
+    }
+    pdfcraft_engine::sign::init_crypto();
     // First, so the panic hook and every start-up warning are recorded (`logging`).
     let logger = logging::install();
     // Last-resort guard (AGENTS.md §4): commands, edits, opens and saves catch panics and report
