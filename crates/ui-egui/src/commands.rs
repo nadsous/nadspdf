@@ -542,12 +542,17 @@ impl PdfCraftApp {
             "edit.undo" => self.undo(),
             "edit.redo" => self.redo(),
             "edit.find" | "edit.replace" => {
+                // Both surfaces share a query. An open search panel reclaims it on every frame.
+                if id == "edit.replace" && self.right == Some(RightPanel::Search) {
+                    self.choose_right_panel(None);
+                }
                 if let Some(view) = active.and_then(|i| self.views.get_mut(i)) {
                     view.open_find();
                     if id == "edit.replace"
                         && let Some(find) = view.find.as_mut()
                     {
                         find.replacement.get_or_insert_default();
+                        find.replacement_collapsed = false;
                         find.in_panel = false;
                     }
                 }

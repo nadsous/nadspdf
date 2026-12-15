@@ -130,6 +130,7 @@ const FILE: &[&str] = &[
     "file.close_all",
     SEP,
     "optimize.reduce",
+    "optimize.audit",
     "optimize.advanced",
     "optimize.rasterize",
     SEP,

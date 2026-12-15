@@ -260,7 +260,7 @@ pub(super) fn show(ui: &egui::Ui, outer: Rect, page_rect: Rect, view: &super::Do
     let bg = colors.card;
     let border = colors.border;
     let tick_major = colors.text_muted;
-    let tick_minor = colors.border;
+    let tick_minor = colors.text_muted.lerp_to_gamma(bg, 0.48);
     let label_ink = colors.text;
     let accent = colors.accent;
     let thin = 1.0;
@@ -319,8 +319,12 @@ pub(super) fn show(ui: &egui::Ui, outer: Rect, page_rect: Rect, view: &super::Do
                             [pos2(tick.screen, top_rect.max.y - 7.0), pos2(tick.screen, top_rect.max.y)],
                             Stroke::new(thin, tick_major),
                         );
-                        let label = format_label(tick.value, step);
-                        painter.text(pos2(tick.screen + 2.0, top_rect.min.y + 1.5), Align2::LEFT_TOP, label, font.clone(), label_ink);
+                        // A clipped number at the end of a ruler can be read as a different measurement.
+                        let label = painter.layout_no_wrap(format_label(tick.value, step), font.clone(), label_ink);
+                        let pos = pos2(tick.screen + 2.0, top_rect.min.y + 1.5);
+                        if pos.x + label.size().x <= top_rect.right() {
+                            painter.galley(pos, label, label_ink);
+                        }
                     }
                     TickKind::Half => {
                         painter.line_segment(
@@ -370,7 +374,9 @@ pub(super) fn show(ui: &egui::Ui, outer: Rect, page_rect: Rect, view: &super::Do
                         let label = format_label(tick.value, step);
                         let galley = painter.layout_no_wrap(label, font.clone(), label_ink);
                         let pos = pos2(left_rect.min.x + 2.0, tick.screen + 2.0 + galley.size().x);
-                        painter.add(egui::epaint::TextShape::new(pos, galley, label_ink).with_angle(-std::f32::consts::FRAC_PI_2));
+                        if pos.y <= left_rect.bottom() {
+                            painter.add(egui::epaint::TextShape::new(pos, galley, label_ink).with_angle(-std::f32::consts::FRAC_PI_2));
+                        }
                     }
                     TickKind::Half => {
                         painter.line_segment(
