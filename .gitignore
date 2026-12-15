@@ -1,6 +1,7 @@
 *~
 plan/
 /target
+/target-layout/
 /dist
 /corpus
 /log

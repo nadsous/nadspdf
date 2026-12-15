@@ -20,6 +20,7 @@ pub(crate) enum Input {
 
 pub(crate) enum ResultKind {
     Conversion(Arc<Vec<u8>>),
+    Office(Result<Arc<Vec<u8>>, String>),
     Prepared { bytes: Arc<Vec<u8>>, result: Box<Result<PreparedDocument, OpenError>> },
     ReadFailed(String),
     RemoteFailed(String),
@@ -175,8 +176,12 @@ fn prepare(job: Job) -> ResultKind {
         },
         Input::Bytes(bytes) => bytes.clone(),
     };
-    if matches!(pdfcraft_engine::source_kind(&job.name, &bytes), Some(SourceKind::Image | SourceKind::Text | SourceKind::Document)) {
-        return ResultKind::Conversion(bytes);
+    match pdfcraft_engine::source_kind(&job.name, &bytes) {
+        Some(SourceKind::Image | SourceKind::Text | SourceKind::Document) => return ResultKind::Conversion(bytes),
+        Some(SourceKind::Office) if !matches!(job.input, Input::RemotePath(_) | Input::Recovery(..)) => {
+            return ResultKind::Office(pdfcraft_engine::office_to_pdf(&job.name, &bytes).map_err(|e| e.to_string()));
+        }
+        _ => {}
     }
     let result = job.context.prepare_open(job.name, job.path, bytes.clone(), job.password.as_deref());
     ResultKind::Prepared { bytes, result: Box::new(result) }

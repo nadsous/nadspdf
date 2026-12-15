@@ -219,6 +219,13 @@ impl PdfCraftApp {
                 "off" => v.set_continuous(false),
                 _ => return Err("continuous must be on or off".into()),
             },
+            ("rulers", _) => {
+                self.show_rulers = match value {
+                    "on" => true,
+                    "off" => false,
+                    _ => return Err("rulers must be on or off".into()),
+                };
+            }
             ("page-gaps", Some(_)) => {
                 let show = match value {
                     "on" => true,

@@ -156,6 +156,7 @@ const EDIT: &[&str] = &[
     SELECT_ALL,
     SEP,
     "edit.find",
+    "edit.replace",
     "edit.advanced_search",
     SEP,
     "edit.column_select",
@@ -182,7 +183,8 @@ const DISPLAY: &[&str] = &[
 const THEMES: &[&str] = &["view.theme.system", "view.theme.light", "view.theme.dark", SEP, "view.dark_pages"];
 const PANES: &[&str] = &["view.side_panel", "view.tools_pane", "view.split"];
 const PANE_COMMANDS: &[&str] = &["comment.list", "form.fields", "ui.dock.reset"];
-const MODES: &[&str] = &["view.full_screen", "view.read_mode", crate::viewer_prefs::TOGGLE, SEP, "assistant.toggle"];
+const MODES: &[&str] =
+    &["view.full_screen", "view.full_screen_with_menu_bar", "view.rulers", "view.read_mode", crate::viewer_prefs::TOGGLE, SEP, "assistant.toggle"];
 const PAGES: &[&str] = &[
     "page.organize",
     SEP,
@@ -300,7 +302,7 @@ impl PdfCraftApp {
                         return Node::Separator;
                     }
                     used.push(id);
-                    self.menu_item(id, None)
+                    self.menu_item(id, None, crate::commands::mac_shortcuts(ctx))
                 })
                 .collect()
         };
@@ -345,7 +347,7 @@ impl PdfCraftApp {
             FILL.iter()
                 .map(|&(id, label)| {
                     used.push(id);
-                    self.menu_item(id, Some(tl!(label)))
+                    self.menu_item(id, Some(tl!(label)), crate::commands::mac_shortcuts(ctx))
                 })
                 .collect(),
         )];
@@ -374,7 +376,7 @@ impl PdfCraftApp {
         view.extend(list(MODES, &mut used));
         view.push(Node::submenu(tl!("Display theme"), list(THEMES, &mut used)));
         view.push(Node::Separator);
-        view.push(Node::submenu(tl!("Tools"), self.tools_menu(&used)));
+        view.push(Node::submenu(tl!("Tools"), self.tools_menu(&used, crate::commands::mac_shortcuts(ctx))));
         view.extend(list(&["view.palette"], &mut used));
         let mut bar = MenuBar {
             menus: vec![
@@ -396,11 +398,11 @@ impl PdfCraftApp {
     /// One item: a registry command with its live label (Undo names the edit) and shortcut, or a
     /// menu-only one. Radio and check items get their kind here, their state from
     /// [`PdfCraftApp::menu_state`].
-    fn menu_item(&self, id: &'static str, label: Option<&str>) -> Node {
+    fn menu_item(&self, id: &'static str, label: Option<&str>, mac: bool) -> Node {
         let (english, shortcut) = match commands::command(id) {
             Some(spec) => {
                 let current = commands::current_label(spec, &self.session, self.active_ids().map(|(_, doc)| doc));
-                (crate::i18n::menu_label(id, &current), spec.shortcut.or((id == "edit.copy").then_some(crate::commands::COPY)))
+                (crate::i18n::menu_label(id, &current), spec.shortcut_for(mac).or((id == "edit.copy").then_some(crate::commands::COPY)))
             }
             None => match extra(id) {
                 Some((_, label, shortcut)) => (tl!(label).to_owned(), *shortcut),
@@ -426,10 +428,10 @@ impl PdfCraftApp {
             .map(|(index, r)| Item::new(CommandRef::with_params("file.open_recent", serde_json::json!({ "index": index })), r.name.clone()).into())
             .collect();
         if items.is_empty() {
-            items.push(self.menu_item(NO_RECENT, None));
+            items.push(self.menu_item(NO_RECENT, None, false));
         } else {
             items.push(Node::Separator);
-            items.push(self.menu_item("file.clear_recent", Some(tl!("Clear Recent Files"))));
+            items.push(self.menu_item("file.clear_recent", Some(tl!("Clear Recent Files")), false));
         }
         let label = commands::command("file.open_recent").map_or("Open Recent", |c| c.label);
         Node::submenu(crate::i18n::menu_label("file.open_recent", label), items)
@@ -437,7 +439,7 @@ impl PdfCraftApp {
 
     /// View ▸ Tools: the All tools groups, each a submenu of its ready tools that no other menu
     /// lists, sections apart.
-    fn tools_menu(&self, used: &[&str]) -> Vec<Node> {
+    fn tools_menu(&self, used: &[&str], mac: bool) -> Vec<Node> {
         TOOL_GROUPS
             .iter()
             .filter(|g| g.availability == Availability::Ready)
@@ -454,7 +456,7 @@ impl PdfCraftApp {
                             }
                             seen.push(id);
                             let label = if tool.actions.is_empty() { Some(tl!(tool.label)) } else { None };
-                            nodes.push(self.menu_item(id, label));
+                            nodes.push(self.menu_item(id, label, mac));
                         }
                     }
                 }
@@ -521,6 +523,8 @@ impl PdfCraftApp {
             "view.page_gaps" => Some(view.is_some_and(|v| v.show_page_gaps)),
             "view.layout.cover" => Some(view.is_some_and(|v| v.cover)),
             "view.full_screen" => Some(self.full_screen),
+            "view.full_screen_with_menu_bar" => Some(self.full_screen_with_menu_bar),
+            "view.rulers" => Some(self.show_rulers),
             "view.read_mode" => Some(self.mode == crate::Mode::Read),
             "view.side_panel" => Some(self.right.is_some()),
             "view.tools_pane" => Some(self.left_open),
@@ -722,7 +726,7 @@ mod tests {
                 continue; // A submenu of the recent files.
             }
             let it = item(&bar, &CommandRef::new(spec.id));
-            let shortcut = spec.shortcut.or((spec.id == "edit.copy").then_some(crate::commands::COPY));
+            let shortcut = spec.shortcut_for(cfg!(target_os = "macos")).or((spec.id == "edit.copy").then_some(crate::commands::COPY));
             assert_eq!(it.shortcut, shortcut.and_then(chord), "{} has its registry shortcut", spec.id);
         }
         // Every item runs a registry command or one of the menu's own.

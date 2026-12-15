@@ -1,7 +1,6 @@
 # NadsPDF: craft-libs' craft-pdf (storytold/craft-libs 92d392cff132eaf53e13afff77f38b5c11b73aa0,
 # crates/pdf), the PDF reader of the Mise en page engine, with its workspace settings written out
-# and two changes in `src/raster.rs` for this hayro copy: it fills `RenderSettings::max_coverage`,
-# and maps the copy's further `InterpreterWarning`s onto the reader's diagnostics.
+# and RenderSettings::max_coverage set in src/raster.rs for the current renderer.
 [package]
 name = "craft-pdf"
 description = "Shared PDF reading, rendering and optional writing for Craft apps"

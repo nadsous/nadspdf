@@ -715,3 +715,69 @@ fn ctrl_tab_steps_through_the_tabs_in_order_and_wraps_around() {
         assert!(!doc.dirty, "switching tabs changes no document");
     }
 }
+
+#[test]
+fn f11_toggles_full_screen_with_menu_bar_apart_from_full_screen_mode() {
+    let mut h = harness();
+    h.ctx.set_os(OperatingSystem::Windows);
+    h.run_steps(2);
+    h.key_press(Key::F11);
+    h.run_steps(2);
+    assert!(h.state().full_screen_with_menu_bar, "F11 fills the screen");
+    assert!(!h.state().full_screen, "the tools stay: not full screen mode");
+    h.key_press(Key::F11);
+    h.run_steps(2);
+    assert!(!h.state().full_screen_with_menu_bar, "F11 again gives the window back");
+
+    h.key_press(Key::F11);
+    h.run_steps(2);
+    h.key_press_modifiers(Modifiers::COMMAND, Key::L);
+    h.run_steps(2);
+    assert!(h.state().full_screen);
+    h.key_press_modifiers(Modifiers::COMMAND, Key::L);
+    h.run_steps(2);
+    assert!(h.state().full_screen_with_menu_bar, "leaving full screen mode keeps the full-screen window");
+
+    h.key_press_modifiers(Modifiers::COMMAND, Key::L);
+    h.run_steps(2);
+    h.key_press(Key::F11);
+    h.run_steps(2);
+    assert!(!h.state().full_screen_with_menu_bar, "F11 leaves full screen mode");
+}
+
+#[test]
+fn rulers_follow_the_view_command_and_reserve_space() {
+    let mut h = harness();
+    let before = h.state().views[0].viewport_rect();
+    h.key_press_modifiers(Modifiers::COMMAND, Key::R);
+    h.run_steps(3);
+    assert!(h.state().show_rulers);
+    let after = h.state().views[0].viewport_rect();
+    assert!(after.left() > before.left() && after.top() > before.top());
+    assert!(h.state_mut().execute("view.rulers"));
+    h.run_steps(3);
+    assert_eq!(h.state().views[0].viewport_rect(), before);
+}
+
+#[test]
+fn replace_all_from_the_find_bar_is_one_undo_step() {
+    let mut h = harness();
+    h.key_press_modifiers(Modifiers::COMMAND | Modifiers::SHIFT, Key::H);
+    h.run_steps(3);
+    let find = h.state_mut().views[0].find.as_mut().unwrap();
+    find.query = "Page".into();
+    *find.replacement.as_mut().unwrap() = "Book".into();
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    while h.state().views[0].find.as_ref().unwrap().matches.len() < 3 && std::time::Instant::now() < deadline {
+        h.run_steps(2);
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    assert_eq!(h.state().views[0].find.as_ref().unwrap().matches.len(), 3);
+    h.run_steps(2);
+    h.get_by_label("Replace all").click();
+    h.run_steps(4);
+    let id = h.state().views[0].id;
+    assert!(h.state().session.get(id).unwrap().dirty);
+    h.state_mut().undo();
+    assert!(!h.state().session.get(id).unwrap().dirty);
+}

@@ -667,7 +667,7 @@ impl PdfCraftApp {
                 }
             };
             let converted =
-                self.session.convert_to_pdf(&name, &Arc::new(bytes)).and_then(|(_, pdf)| Ok((self.session.page_count_of(&name, &pdf)?, pdf)));
+                self.session.convert_to_pdf_inline(&name, &Arc::new(bytes)).and_then(|(_, pdf)| Ok((self.session.page_count_of(&name, &pdf)?, pdf)));
             match converted {
                 Ok((pages, bytes)) => {
                     if self.apply_edit(Edit::InsertPagesFrom {
@@ -989,6 +989,7 @@ impl PdfCraftApp {
         let Some(doc) = self.session.get(id) else { return };
         let stem = doc.name.trim_end_matches(".pdf").trim_end_matches(".PDF").to_string();
         let ext = format.extension();
+        #[cfg(not(target_arch = "wasm32"))]
         let folder = doc.path.clone();
         let bytes = doc.export_office(format);
         #[cfg(not(target_arch = "wasm32"))]

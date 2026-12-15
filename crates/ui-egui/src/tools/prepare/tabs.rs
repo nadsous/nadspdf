@@ -331,8 +331,10 @@ pub(super) fn calculate_tab(ui: &mut egui::Ui, d: &mut FieldDraft, t: &crate::th
         None,
         Simple,
         Notation,
+        Custom,
     }
     let mode = match d.calculate {
+        Calculate::Custom(_) => Mode::Custom,
         Calculate::None => Mode::None,
         Calculate::Simple { .. } => Mode::Simple,
         Calculate::Notation(_) => Mode::Notation,
@@ -342,6 +344,7 @@ pub(super) fn calculate_tab(ui: &mut egui::Ui, d: &mut FieldDraft, t: &crate::th
     widgets::radio_value(ui, &mut m, Mode::Simple, tl!("Value is the"));
     if m != mode {
         d.calculate = match m {
+            Mode::Custom => d.calculate.clone(),
             Mode::None => Calculate::None,
             Mode::Simple => Calculate::Simple { op: CalcOp::Sum, fields: Vec::new() },
             Mode::Notation => Calculate::Notation(String::new()),
@@ -378,6 +381,10 @@ pub(super) fn calculate_tab(ui: &mut egui::Ui, d: &mut FieldDraft, t: &crate::th
         && !matches!(d.calculate, Calculate::Notation(_))
     {
         d.calculate = Calculate::Notation(String::new());
+    }
+    if let Calculate::Custom(script) = &mut d.calculate {
+        ui.label(tl!("Custom calculation script:"));
+        ui.add(crate::widgets::block(script).desired_rows(3).desired_width(420.0));
     }
     if let Calculate::Notation(expr) = &mut d.calculate {
         ui.add(crate::widgets::block(expr).hint_text("Price * Quantity").desired_rows(2).desired_width(420.0));

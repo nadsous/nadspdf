@@ -94,10 +94,38 @@ impl PdfCraftApp {
                     // Show/Hide: a panel already showing closes.
                     self.right = (self.right != Some(panel)).then_some(panel);
                 }
-                Request::Focus(_) | Request::Beep | Request::Reset(_) => {}
+                Request::Zoom(z) => {
+                    if z.is_finite()
+                        && let Some(v) = view.and_then(|i| self.views.get_mut(i))
+                    {
+                        v.set_zoom((z / 100.0).clamp(0.01, 64.0) as f32);
+                    }
+                }
+                // A document script never authorizes opening files or attachments.
+                Request::OpenDoc(_) | Request::OpenAttachment { .. } => {
+                    self.notify_fmt("This PDF uses the unsupported {s} action.", &[("s", "JavaScript: open")])
+                }
+                Request::Focus(name) => self.focus_script_field(id, view, &name, None),
+                Request::FocusField { name, object_id } => self.focus_script_field(id, view, &name, Some(object_id)),
+                Request::Beep | Request::Reset(_) | Request::SpawnTemplate { .. } | Request::SetTemplateHidden { .. } => {}
             }
         }
         self.show_script_messages(out.alerts);
+    }
+
+    fn focus_script_field(&mut self, id: DocId, view: Option<usize>, name: &str, object_id: Option<u64>) {
+        if let Some(view) = view.and_then(|i| self.views.get_mut(i))
+            && let Some(f) = self.session.get(id).and_then(|d| {
+                d.form.iter().find(|f| object_id.map_or_else(|| f.name == name, |key| pdfcraft_engine::js::field_object_id(f.obj) == key))
+            })
+            && let Some((wi, widget)) = f.widgets.iter().enumerate().find(|(_, w)| !w.hidden && w.page.is_some())
+        {
+            let page = widget.page.unwrap_or(0);
+            if view.page_screen_rect(page).is_none() {
+                view.go_to_page(page);
+            }
+            view.forms.focus = Some(crate::forms_ui::open_focus(f, wi));
+        }
     }
 
     /// Show form script messages `messages` in order, each in the toast with its title and icon.

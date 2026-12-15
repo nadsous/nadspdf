@@ -238,6 +238,17 @@ impl PdfCraftApp {
             open_worker::ResultKind::Failed(reason) => {
                 self.notify_fmt("Couldn't open {name}: {reason}", &[("name", &pending.name), ("reason", &reason)]);
             }
+            open_worker::ResultKind::Office(result) => {
+                let name = format!("{}.pdf", create_ui::stem(&pending.name));
+                match self.open_created_bytes(&name, result) {
+                    Ok(()) => {
+                        if let Some(command) = pending.then {
+                            self.execute(command);
+                        }
+                    }
+                    Err(error) => self.notify_error(error),
+                }
+            }
             open_worker::ResultKind::Conversion(bytes) => match self.open_converted(&pending.name, &bytes) {
                 Some(Ok(())) => {
                     if let Some(command) = pending.then {
@@ -966,12 +977,17 @@ impl PdfCraftApp {
             .add_filter_any_case(tl!("PDF, Word, Excel, images and text"), &Self::openable_extensions())
             .add_filter_any_case(tl!("Page design"), &pdfcraft_layout::OPENS)
             .add_filter_any_case("PDF", &["pdf"])
+            .add_filter_any_case(tl!("Office documents"), pdfcraft_engine::OFFICE_EXTENSIONS)
             .add_filter_any_case(tl!("Images, text and documents (converted to PDF)"), &create_ui::CONVERTIBLE)
     }
 
     /// Every extension File ▸ Open accepts: PDF and what is converted.
     pub(crate) fn openable_extensions() -> Vec<&'static str> {
-        std::iter::once("pdf").chain(create_ui::CONVERTIBLE.iter().copied()).chain(pdfcraft_layout::OPENS).collect()
+        std::iter::once("pdf")
+            .chain(create_ui::CONVERTIBLE.iter().copied())
+            .chain(pdfcraft_layout::OPENS)
+            .chain(pdfcraft_engine::OFFICE_EXTENSIONS.iter().copied().filter(|e| !create_ui::CONVERTIBLE.contains(e)))
+            .collect()
     }
 
     pub fn open_dialog(&mut self) {

@@ -3819,3 +3819,6 @@ document scrollbar width	Wide	太い
 	…or paste the raw text here; # headings, - bullets	…または未整形テキストをここに貼り付け（# 見出し、- 箇条書き）
 	− Page {p}	− {p} ページ
 	−LOC	−LOC
+	This document's script is asking	この文書のスクリプトからの質問
+	Document: {name}	文書: {name}
+	This request comes from the document, not NadsPDF. Only enter a password if you trust this document.	この要求は NadsPDF ではなく文書から送られています。この文書を信頼できる場合にのみパスワードを入力してください。

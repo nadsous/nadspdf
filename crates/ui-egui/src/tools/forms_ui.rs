@@ -348,7 +348,7 @@ fn list_pick_edit(form: &[FormField], f: &FormField, picked: Vec<usize>) -> Edit
 
 /// Editor state for opening widget `widget` of `f`: it starts from the field's value, asks
 /// for keyboard focus, and gives a drop-down a fresh list that places itself from that value.
-fn open_focus(f: &FormField, widget: usize) -> Focus {
+pub(crate) fn open_focus(f: &FormField, widget: usize) -> Focus {
     Focus {
         name: f.name.clone(),
         obj: Some(f.obj),
@@ -646,7 +646,7 @@ fn combo_editor(ctx: &egui::Context, view: &mut DocView, editor: ComboEditor<'_>
                 .background_color(FIELD_FILL)
                 .text_color(Color32::BLACK)
                 .margin(egui::Margin::symmetric(3, 1))
-                .id(egui::Id::unique(("form-field", view_key, &f.name, widget)));
+                .id(egui::Id::unique(("form-field", view_key, &f.name, f.obj, widget)));
             if turned {
                 te = te.layouter(&mut layouter);
             }
@@ -1196,7 +1196,7 @@ pub(crate) fn overlay(
                         .text_color(Color32::BLACK)
                         .margin(egui::Margin::symmetric(3, 1))
                         .password(password)
-                        .id(egui::Id::unique(("form-field", view.pane.key, &f.name, focus.widget)));
+                        .id(egui::Id::unique(("form-field", view.pane.key, &f.name, f.obj, focus.widget)));
                     if let Some(max) = f.max_len {
                         te = te.char_limit(max);
                     }
@@ -1307,7 +1307,7 @@ pub(crate) fn overlay(
         FormFieldKind::CheckBox | FormFieldKind::Radio => {
             // Nothing is drawn over the box, but a widget there holds egui's keyboard focus, so
             // Space, Tab and the arrows come here instead of turning or scrolling the page.
-            let id = egui::Id::unique(("form-field", view.pane.key, &f.name, focus.widget));
+            let id = egui::Id::unique(("form-field", view.pane.key, &f.name, f.obj, focus.widget));
             let mut has_focus = false;
             // Not interactable, so clicks still reach the page under it.
             let area = egui::Area::new(egui::Id::unique(("form-toggle", view.view_key()))).order(egui::Order::Foreground).interactable(false);

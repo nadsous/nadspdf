@@ -1,10 +1,9 @@
-PdfCraft
+NadsPDF, based on PdfCraft
 Copyright (c) 2026 ArtCraft Team and the PdfCraft contributors.
 Licensed under the MIT License or the Apache License, Version 2.0, at your option
 (LICENSE-MIT, LICENSE-APACHE).
 
-The ArtCraft name, wordmark and logos in docs/brand/ are trademarks of the ArtCraft Team. They are
-not open source and are not covered by the license above; their terms are in
+The NadsPDF marks and app icons are trademarks of nads. Their terms are in
 docs/brand/LICENSE-brand.txt.
 
 Third-party material
@@ -17,6 +16,10 @@ list (author, source, license) is in ATTRIBUTION.md.
   file-text outline and combines it with contributor-original artwork. See
   assets/app-icon/LICENSE-document.txt (ISC AND (MIT OR Apache-2.0)), packaged as
   LICENSE-document.txt beside the Windows executables.
+- Pixelarticons, Copyright (c) 2019 Gerrit Halfmann. See assets/icons-pixel/LICENSE-pixelarticons.txt (MIT).
+- Onest typeface, Copyright 2021 The Onest Project Authors. See assets/fonts/OFL-Onest.txt (OFL-1.1).
+- Interface translations from craft-i18n, Copyright (c) 2026 ArtCraft Team and the craft-i18n contributors.
+  See i18n/LICENSE-MIT and i18n/LICENSE-APACHE.
 - Inter typeface (assets/fonts/Inter-*.ttf) — SIL Open Font License 1.1. See assets/fonts/OFL-Inter.txt.
 - JetBrains Mono typeface (assets/fonts/JetBrainsMono-*.ttf) — SIL Open Font License 1.1. See assets/fonts/OFL-JetBrainsMono.txt.
 - Dancing Script typeface (assets/fonts/DancingScript.ttf), Copyright 2016 The Dancing Script Project Authors — SIL Open Font License 1.1 (Reserved Font Name "Dancing Script"). See assets/fonts/OFL-DancingScript.txt.
@@ -49,9 +52,9 @@ list (author, source, license) is in ATTRIBUTION.md.
 
 Required notices:
 
-  Foxit standard-14 substitute fonts (vendor/hayro-interpret/assets/*.pfb):
+  Foxit standard-14 substitute fonts (shared hayro-interpret):
     Copyright 2014 PDFium Authors. All rights reserved. Original code copyright 2014 Foxit Software Inc.
-    Redistributed under the BSD-3-Clause licence in vendor/hayro-interpret/assets/LICENSE_FOXIT.
+    Redistributed under the BSD-3-Clause licence in licenses/pdf-backend/hayro-interpret/assets/LICENSE_FOXIT.
 
   CMap resources (bundled by hayro-cmap; character-mapping data, not visual assets):
     Copyright 1990-2023 Adobe. All rights reserved. Redistributed under the BSD-3-Clause licence
@@ -91,9 +94,9 @@ google/fonts at a pinned commit, verified by SHA-256, all under the SIL Open Fon
 Asset licences are not visible to cargo-deny; keep this file current whenever assets or asset-bundling
 dependencies change (plan/adr/0002, 0006).
 
-Vendored (vendor/, patched; see vendor/README.md):
-- hayro 0.7.1 — Apache-2.0 OR MIT, Copyright the hayro authors (licence files kept in vendor/hayro).
-- hayro-interpret 0.7.0 — Apache-2.0 OR MIT, Copyright the hayro authors (LICENSE-APACHE, LICENSE-MIT kept in vendor/hayro-interpret).
+Shared PDF backend (pinned in Cargo.lock / licenses/pdf-backend/):
+- hayro 0.7.1 — Apache-2.0 OR MIT, Copyright the hayro authors (licence files kept in licenses/pdf-backend/hayro).
+- hayro-interpret 0.7.0 — Apache-2.0 OR MIT, Copyright the hayro authors (licence files kept in licenses/pdf-backend/hayro-interpret).
 
 Bundled egui font icons
 

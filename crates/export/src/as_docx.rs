@@ -1,6 +1,20 @@
 use super::Zip;
-use super::as_html::{esc, language_tag};
+use super::as_html::language_tag;
+use super::as_word::{Meta, word_doc};
+use super::esc;
 use super::layout::{Block, Image, Item, Page, Table, body_size, items, reading_order};
+
+pub(crate) fn image_mime(ext: &str) -> &'static str {
+    match ext.to_ascii_lowercase().as_str() {
+        "png" => "image/png",
+        "jpg" | "jpeg" | "jpe" => "image/jpeg",
+        "gif" => "image/gif",
+        "bmp" => "image/bmp",
+        "tif" | "tiff" => "image/tiff",
+        "webp" => "image/webp",
+        _ => "application/octet-stream",
+    }
+}
 
 /// A colour's 8-bit sRGB components (NaN and out-of-range values clamp; NaN reads as 0).
 pub(crate) fn rgb8(c: [f64; 3]) -> [u8; 3] {
@@ -127,7 +141,7 @@ pub(crate) const MAX_MEDIA: usize = 1000;
 const MAX_MEDIA_BYTES: usize = 512 << 20;
 
 /// Whether `im` can still be embedded: it has data, and the package stays within its limits.
-fn room_for(media: &[(String, &Image)], im: &Image) -> bool {
+pub(crate) fn room_for(media: &[(String, &Image)], im: &Image) -> bool {
     !im.bytes.is_empty()
         && media.len() < MAX_MEDIA
         && media.iter().map(|(_, m)| m.bytes.len()).fold(im.bytes.len(), usize::saturating_add) <= MAX_MEDIA_BYTES
@@ -273,6 +287,13 @@ fn word_lang(tag: &str) -> String {
     format!("<w:lang {attribute}=\"{}\"/>", esc(tag))
 }
 
+/// The body text's font. A reader without Arial draws it in a sans-serif: the font table says
+/// it is one (Word and LibreOffice substitute their own sans, LibreOffice Liberation Sans).
+const FONT: &str = "Arial";
+
+/// The application `docProps/app.xml` names.
+const APPLICATION: &str = "NadsPDF";
+
 /// A Word document (.docx, Office Open XML). Ordinary pages flow as paragraphs and tables;
 /// pages with rotated text, or text that overlaps artwork, use floating shapes to retain their layout.
 pub fn docx(pages: &[Page], title: &str) -> Vec<u8> {
@@ -283,6 +304,16 @@ pub fn docx(pages: &[Page], title: &str) -> Vec<u8> {
 /// it): the default language of its text, so Word checks the spelling in that language rather
 /// than in its own. A language that is not a well formed tag is left out.
 pub fn docx_with_language(pages: &[Page], title: &str, language: Option<&str>) -> Vec<u8> {
+    if pages.iter().any(|page| page.layout.is_some()) {
+        return layout_docx(pages, title, language);
+    }
+    craft_docx::set_application_name(APPLICATION);
+    // Writing a document built here fails only on a hostile size the mapping already bounds; an
+    // empty result is what the export returned for a package it couldn't finish.
+    craft_docx::write(&word_doc(pages, &Meta { title, language, font: FONT })).unwrap_or_default()
+}
+
+fn layout_docx(pages: &[Page], title: &str, language: Option<&str>) -> Vec<u8> {
     let mut body = String::new();
     let mut media: Vec<(String, &Image)> = Vec::new();
     // Word needs a paragraph between adjacent tables and after the last one in the body.

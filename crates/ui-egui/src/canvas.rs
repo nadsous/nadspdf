@@ -38,6 +38,7 @@ mod page_input;
 pub(super) mod page_pointer;
 pub(super) mod page_router;
 mod presenter;
+pub mod rulers;
 pub mod scroll_speed;
 mod selection;
 pub(super) mod signature_drag;
@@ -1420,6 +1421,7 @@ struct PageEnv<'a> {
 /// What the page-scroll closure produces for the rest of the frame.
 #[derive(Default)]
 struct PageOut {
+    ruler_pointer: Option<Pos2>,
     canvas_action: Option<comments::CanvasAction>,
     clicked_link: Option<LinkTarget>,
     comment_notice: Option<&'static str>,
@@ -2222,6 +2224,7 @@ fn draw_pages(
     let paste_comments_at = view.comments.paste_request.take();
     let comment_notice = view.comments.notice.take();
     *out = PageOut {
+        ruler_pointer: pointer.filter(|_| unobstructed),
         canvas_action,
         clicked_link,
         comment_notice,
@@ -2926,6 +2929,7 @@ pub(crate) fn follow_link(
         LinkTarget::Uri(u) => app.request_document_url(&u, crate::LinkOrigin::Link),
         LinkTarget::SetLayers { changes, preserve_rb } => set_layers(app, index, &changes, preserve_rb),
         LinkTarget::RemoteGoTo { file, destination, .. } => return Some((view_id, file, destination)),
+        LinkTarget::JavaScript(_) => app.notify_fmt("This PDF uses the unsupported {s} action.", &[("s", "JavaScript")]),
         LinkTarget::Other(s) => app.notify_fmt("This PDF uses the unsupported {s} action.", &[("s", &s)]),
     }
     None
@@ -3263,6 +3267,7 @@ pub fn document_area(app: &mut PdfCraftApp, index: usize, ui: &mut egui::Ui) {
     }
 
     let avail = ui.available_rect_before_wrap();
+    let (ruler_outer, avail) = rulers::reserve(avail, app.show_rulers && !app.full_screen);
     view.viewport_w = avail.width();
     view.viewport_h = avail.height();
     let old_zoom = view.zoom;
@@ -3450,10 +3455,25 @@ pub fn document_area(app: &mut PdfCraftApp, index: usize, ui: &mut egui::Ui) {
     let mut page_out = PageOut::default();
     // Keyed by the view, not the document: with one document in both panes of split view, shared
     // ids gave the main pane's clicks on the page to the second pane's widgets.
-    let out = page_scroll(ui, scroll, egui::Id::unique(("page-view-scope", view.view_key())), app.show_page_edge_shadows, |ui, viewport| {
-        draw_pages(ui, viewport, view, &env, &mut page_out, &mut app.signature_preview)
-    });
+    let draw = |ui: &mut egui::Ui| {
+        page_scroll(ui, scroll, egui::Id::unique(("page-view-scope", view.view_key())), app.show_page_edge_shadows, |ui, viewport| {
+            draw_pages(ui, viewport, view, &env, &mut page_out, &mut app.signature_preview)
+        })
+    };
+    let out = if let Some(outer) = ruler_outer {
+        let out = ui
+            .scope_builder(egui::UiBuilder::new().max_rect(avail), |ui| {
+                ui.shrink_clip_rect(avail);
+                draw(ui)
+            })
+            .inner;
+        rulers::show(ui, outer, avail, view, units, page_out.ruler_pointer);
+        out
+    } else {
+        draw(ui)
+    };
     let PageOut {
+        ruler_pointer: _,
         canvas_action,
         clicked_link,
         comment_notice,
@@ -3561,6 +3581,9 @@ pub fn document_area(app: &mut PdfCraftApp, index: usize, ui: &mut egui::Ui) {
         None => {}
     }
     schedule_presentation_turn(ui, view, present, clicked_link.is_some() || on_object && present.is_some());
+    if let Some(message) = find::take_replacement(view, doc) {
+        app.notify(message);
+    }
     let remote_open = follow_link(app, index, clicked_link);
     if tool == QuickTool::Crop && cropped {
         tool = QuickTool::Select;

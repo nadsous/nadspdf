@@ -456,7 +456,7 @@ pub(crate) fn page_input(
         if ui.input(|i| i.modifiers.shift)
             && let Some(last) = state.points.last()
         {
-            point = measure::snap::constrain(*last, point);
+            point = measure::snap::ortho(*last, point);
         }
         hover = Some(point);
         if clicks.single && takes_clicks(state) {

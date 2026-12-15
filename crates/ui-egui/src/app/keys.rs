@@ -41,9 +41,19 @@ impl PdfCraftApp {
         if !craft_menu::bar::is_open(ctx) && !craft_menu::bar::is_focused(ctx) {
             self.registry_shortcuts(ctx);
         }
-        // (Esc closes a Combine file shown large first.)
-        if self.full_screen && self.combine_tab.preview.is_none() && ctx.input(|i| i.key_pressed(Key::Escape)) {
-            self.set_full_screen(ctx, false);
+        // Close an overlay before leaving the presentation or the full-screen workspace.
+        if self.combine_tab.preview.is_none() && !self.palette_open && ctx.input(|i| i.key_pressed(Key::Escape)) {
+            if let Some(view) = self.active.and_then(|i| self.views.get_mut(i))
+                && view.find.as_ref().is_some_and(|find| !find.in_panel)
+            {
+                view.find = None;
+                return;
+            }
+            if self.full_screen {
+                self.set_full_screen(ctx, false);
+            } else if self.full_screen_with_menu_bar && !ctx.text_edit_focused() {
+                self.execute("view.full_screen_with_menu_bar");
+            }
         }
         if let Some(i) = self.active {
             // Select all belongs to the document or page grid, unless a text field or

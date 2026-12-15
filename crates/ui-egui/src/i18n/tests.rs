@@ -596,7 +596,7 @@ fn pdfcraft_plural_rule(code: &str) -> fn(u64) -> usize {
         "ja" | "zh-hans" | "zh-hant" | "tr" | "id" | "vi" | "th" | "lo" | "hi" | "ko" => none,
         "cs" => cs,
         "pt-br" | "fr" | "fa" => zero_one_other,
-        "ru" | "uk" => ru_uk,
+        "ru" | "uk" | "bs" => ru_uk,
         "ar" => ar,
         "pl" => pl,
         "sl" => sl,

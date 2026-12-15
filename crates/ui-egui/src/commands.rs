@@ -34,6 +34,14 @@ pub(crate) const PAGE_NEXT: Shortcut = Shortcut::cmd("→");
 pub(crate) const FIRST_PAGE: Shortcut = Shortcut::cmd_shift("↑");
 pub(crate) const LAST_PAGE: Shortcut = Shortcut::cmd_shift("↓");
 
+/// The canvas handles these keys (including international layouts) and the shortcut
+/// dialog groups their bindings with the corresponding mouse gestures.
+pub(crate) fn canvas_shortcut(id: &str) -> bool {
+    id.starts_with("view.zoom.")
+        || id.starts_with("view.rotate.")
+        || matches!(id, "view.first_page" | "view.last_page" | "view.next_page" | "view.previous_page")
+}
+
 /// Whether shortcuts are written the macOS way (`⇧⌘S`) rather than `Ctrl+Shift+S`. egui knows the
 /// platform from the build target, and on the web from the browser's user agent.
 pub(crate) fn mac_shortcuts(ctx: &egui::Context) -> bool {
@@ -65,7 +73,7 @@ pub(crate) fn command_modifier_label(ctx: &egui::Context) -> &'static str {
 
 /// How a registered command's shortcut is written on this platform ("" without one).
 pub(crate) fn command_shortcut_label(ctx: &egui::Context, id: &str) -> String {
-    commands::command(id).and_then(|c| c.shortcut).map(|s| shortcut_label(ctx, s)).unwrap_or_default()
+    commands::command(id).and_then(|c| c.shortcut_for(mac_shortcuts(ctx))).map(|s| shortcut_label(ctx, s)).unwrap_or_default()
 }
 
 /// A translated tooltip with a `{key}` placeholder, filled with `s` as written on this platform:
@@ -349,6 +357,43 @@ impl PdfCraftApp {
                     self.views[i].set_fit(fit);
                 }
             }
+            "view.full_screen_with_menu_bar" => {
+                if self.full_screen {
+                    self.apply_full_screen(false);
+                    self.full_screen_with_menu_bar = false;
+                } else {
+                    self.full_screen_with_menu_bar = !self.full_screen_with_menu_bar;
+                }
+                if let Some(ctx) = &self.ctx {
+                    ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(self.full_screen_with_menu_bar));
+                }
+            }
+            "view.rulers" => self.show_rulers = !self.show_rulers,
+            "view.zoom.in"
+            | "view.zoom.out"
+            | "view.zoom.actual_size"
+            | "view.zoom.fit_width"
+            | "view.zoom.page_level"
+            | "view.rotate.cw"
+            | "view.rotate.ccw"
+            | "view.first_page"
+            | "view.last_page"
+            | "view.next_page"
+            | "view.previous_page" => {
+                if let Some(v) = active.and_then(|i| self.views.get_mut(i)) {
+                    match id {
+                        "view.zoom.in" | "view.zoom.out" => v.zoom_step(id == "view.zoom.in"),
+                        "view.zoom.actual_size" => v.set_zoom(1.0),
+                        "view.zoom.fit_width" => v.set_fit(crate::canvas::Fit::Width),
+                        "view.zoom.page_level" => v.set_fit(crate::canvas::Fit::Page),
+                        "view.rotate.cw" | "view.rotate.ccw" => v.rotate_view(id == "view.rotate.cw"),
+                        "view.first_page" => v.go_to_page(0),
+                        "view.last_page" => v.go_to_page(usize::MAX),
+                        _ => v.step_page(id == "view.next_page"),
+                    }
+                }
+            }
+            "optimize.audit" => self.dialog = Some(Dialog::Properties(PropsTab::SpaceAudit)),
             "view.full_screen" => {
                 let on = !self.full_screen;
                 match self.ctx.clone() {
@@ -496,9 +541,15 @@ impl PdfCraftApp {
             }
             "edit.undo" => self.undo(),
             "edit.redo" => self.redo(),
-            "edit.find" => {
-                if let Some(i) = active {
-                    self.views[i].open_find();
+            "edit.find" | "edit.replace" => {
+                if let Some(view) = active.and_then(|i| self.views.get_mut(i)) {
+                    view.open_find();
+                    if id == "edit.replace"
+                        && let Some(find) = view.find.as_mut()
+                    {
+                        find.replacement.get_or_insert_default();
+                        find.in_panel = false;
+                    }
                 }
             }
             "comment.list" => self.choose_right_panel(Some(RightPanel::Comments)),
@@ -859,10 +910,11 @@ impl PdfCraftApp {
         // Buttons also own keyboard focus for Tab/Enter activation, but they must not
         // suppress document shortcuts. Text editors retain their own undo/redo handling.
         let typing = ctx.text_edit_focused();
-        let mut specs: Vec<&CommandSpec> = COMMANDS.iter().filter(|c| c.shortcut.is_some()).collect();
-        specs.sort_by_key(|c| std::cmp::Reverse(c.shortcut.map(|s| s.modifier_count()).unwrap_or(0)));
+        let mac = mac_shortcuts(ctx);
+        let mut specs: Vec<&CommandSpec> = COMMANDS.iter().filter(|c| !canvas_shortcut(c.id) && c.shortcut_for(mac).is_some()).collect();
+        specs.sort_by_key(|c| std::cmp::Reverse(c.shortcut_for(mac).map(|s| s.modifier_count()).unwrap_or(0)));
         for spec in specs {
-            let Some(s) = spec.shortcut else { continue };
+            let Some(s) = spec.shortcut_for(mac) else { continue };
             // Keep the canvas's silent no-op when there is no previous/next view to visit.
             if matches!(spec.id, "view.previous_view" | "view.next_view") && !self.command_enabled(spec) {
                 continue;

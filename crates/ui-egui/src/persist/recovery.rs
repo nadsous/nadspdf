@@ -347,18 +347,26 @@ impl PdfCraftApp {
         self.recovery = Some(store);
     }
 
+    fn has_pending_autosave(&self) -> bool {
+        self.session.autosave_docs().any(|(id, revision, dirty)| dirty && self.autosaved.get(&id) != Some(&revision))
+    }
+
     /// Write snapshots of documents changed since the last autosave (called periodically).
     pub fn autosave_now(&mut self) {
         let Some(store) = self.recovery.clone() else { return };
-        for snap in self.session.autosave_snapshots() {
+        for (id, revision, dirty) in self.session.autosave_docs() {
+            if !dirty || self.autosaved.get(&id) == Some(&revision) {
+                continue;
+            }
+            let Some(snap) = self.session.recovery_snapshot(id) else { continue };
             let key = self.recovery_keys.entry(snap.doc).or_insert_with(|| format!("{}-{}-{}", now_secs(), std::process::id(), snap.doc.0)).clone();
             let meta =
                 RecoveryMeta { key, name: snap.name, path: snap.path, saved_at: now_secs(), encrypted: snap.encrypted, instance: store.instance() };
             if let Err(e) = store.write(&meta, &snap.bytes) {
+                // Keep the revision pending until a write succeeds.
                 log::warn!("autosave failed: {e}");
-                // Still due: the next autosave writes it. After `renew_recovery` there is no
-                // older snapshot to fall back on.
-                self.session.autosave_failed(snap.doc);
+            } else {
+                self.autosaved.insert(id, revision);
             }
         }
     }
@@ -367,6 +375,7 @@ impl PdfCraftApp {
     pub(crate) fn forget_recovery(&mut self, doc: pdfcraft_engine::DocId) {
         // Saved (to a destination the user chose), closed or reloaded from its file: the path is
         // no longer only what the sidecar said.
+        self.autosaved.remove(&doc);
         self.recovered_paths.remove(&doc);
         if let (Some(store), Some(key)) = (&self.recovery, self.recovery_keys.remove(&doc)) {
             store.remove(&key);
@@ -393,7 +402,7 @@ impl PdfCraftApp {
         // immediately just because no deadline had been recorded yet.
         let Some(last) = self.last_autosave else {
             self.last_autosave = Some(now);
-            if self.session.has_pending_autosave() {
+            if self.has_pending_autosave() {
                 ctx.request_repaint_after(std::time::Duration::from_secs_f64(AUTOSAVE_SECS));
             }
             return;
@@ -404,7 +413,7 @@ impl PdfCraftApp {
         }
         // An idle native window has no input-driven frames. Wake it at the existing
         // autosave deadline, without keeping clean or already-snapshotted documents awake.
-        if self.session.has_pending_autosave() {
+        if self.has_pending_autosave() {
             let next = self.last_autosave.unwrap_or(now) + std::time::Duration::from_secs_f64(AUTOSAVE_SECS);
             ctx.request_repaint_after(next.saturating_duration_since(now));
         }
@@ -586,6 +595,25 @@ mod idle_tests {
         assert_eq!(store.read("folder").map_err(|e| e.kind()), Err(std::io::ErrorKind::InvalidInput));
     }
 
+    #[test]
+    fn failed_autosave_retries_the_same_revision() {
+        let dir = TestDir::new();
+        let blocked = dir.path().join("blocked");
+        std::fs::write(&blocked, b"not a directory").unwrap();
+        let mut app = PdfCraftApp::new();
+        app.recovery = Some(RecoveryStore::new(blocked));
+        let bytes = app.session.create_blank(200.0, 300.0, 1).unwrap();
+        let id = app.session.open_new("Untitled.pdf", bytes).unwrap();
+        app.autosave_now();
+        assert!(app.has_pending_autosave());
+        let store = RecoveryStore::new(dir.path());
+        app.recovery = Some(store.clone());
+        app.autosave_now();
+        assert!(!app.has_pending_autosave());
+        assert_eq!(store.list().len(), 1);
+        assert!(app.session.get(id).unwrap().dirty);
+    }
+
     /// Check that an idle dirty document schedules a bounded write and autosaves without input, then stops
     /// waking the window.
     #[test]
@@ -608,7 +636,7 @@ mod idle_tests {
         frame(&mut app, &ctx, base + Duration::from_secs(60));
         assert_eq!(store.list().len(), 1, "timer frame writes the snapshot without input");
         assert!(app.session.get(id).unwrap().dirty, "autosave does not mark the document saved");
-        assert!(!app.session.has_pending_autosave());
+        assert!(!app.has_pending_autosave());
         for _ in 0..4 {
             delay = frame(&mut app, &ctx, base + Duration::from_secs(61));
         }
@@ -633,7 +661,7 @@ mod idle_tests {
         assert_eq!(entries.len(), 1);
         let key = entries[0].key.clone();
         let first = store.read(&key).unwrap();
-        assert!(!app.session.has_pending_autosave());
+        assert!(!app.has_pending_autosave());
         let mut delay = Duration::ZERO;
         for _ in 0..4 {
             delay = frame(&mut app, &ctx, base + Duration::from_secs(61));
@@ -641,7 +669,7 @@ mod idle_tests {
         assert_eq!(delay, Duration::MAX);
 
         app.session.apply(id, pdfcraft_engine::Edit::SetInfo { key: "Title".into(), value: "Second edit".into() }).unwrap();
-        assert!(app.session.has_pending_autosave());
+        assert!(app.has_pending_autosave());
         for _ in 0..4 {
             delay = frame(&mut app, &ctx, base + Duration::from_secs(75));
         }
@@ -659,7 +687,7 @@ mod idle_tests {
         let restored = recovered.open("Snapshot.pdf", None, second.into(), None).unwrap();
         assert_eq!(recovered.get(restored).unwrap().info_value("Title"), Some("Second edit".into()));
         assert!(app.session.get(id).unwrap().dirty);
-        assert!(!app.session.has_pending_autosave());
+        assert!(!app.has_pending_autosave());
         for _ in 0..4 {
             delay = frame(&mut app, &ctx, base + Duration::from_secs(121));
         }

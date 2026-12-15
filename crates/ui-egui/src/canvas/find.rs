@@ -4,6 +4,10 @@ use super::{Align2, Color32, CornerRadius, DocView, Range, Rect, Stroke, Tokens,
 #[derive(Default)]
 pub struct Find {
     pub query: String,
+    /// Present while the Replace row is open. An empty string deletes a match.
+    pub replacement: Option<String>,
+    /// Pending request from the bar. True replaces all matches, false replaces the current one.
+    pub replace_all: Option<bool>,
     /// (page, glyph range) in document order.
     pub matches: Vec<(usize, Range<usize>)>,
     pub current: Option<usize>,
@@ -331,6 +335,20 @@ pub(super) fn find_bar(view: &mut DocView, pages: usize, area: Rect, ui: &mut eg
                             close = true;
                         }
                     });
+                    if let Some(with) = &mut find.replacement {
+                        ui.horizontal(|ui| {
+                            ui.add(egui::TextEdit::singleline(with).hint_text(tl!("Replace with")).desired_width(200.0))
+                                .accessible_name(tl!("Replace with"));
+                            let ready = find.query == find.case_query && !find.query.trim().is_empty();
+                            if ui.add_enabled(ready && find.current.is_some(), egui::Button::new(tl!("Replace"))).clicked() {
+                                find.replace_all = Some(false);
+                            }
+                            if ui.add_enabled(ready && searched >= pages && !find.matches.is_empty(), egui::Button::new(tl!("Replace all"))).clicked()
+                            {
+                                find.replace_all = Some(true);
+                            }
+                        });
+                    }
                 });
         });
     if close {
@@ -342,5 +360,45 @@ pub(super) fn find_bar(view: &mut DocView, pages: usize, area: Rect, ui: &mut eg
     }
     if let Some(forward) = step {
         view.find_step(forward);
+    }
+}
+
+/// Plan the edit against the same document and glyphs that produced the highlighted matches.
+pub(super) fn take_replacement(view: &mut DocView, doc: &pdfcraft_engine::Document) -> Option<String> {
+    use pdfcraft_engine::find_replace::{Replace, Which};
+    let f = view.find.as_mut()?;
+    let all = f.replace_all.take()?;
+    if view.pending_edit.is_some() {
+        return Some(tl!("Nothing replaced").to_owned());
+    }
+    let query = Replace { find: f.query.clone(), with: f.replacement.clone()?, case_sensitive: f.case_sensitive, whole_words: f.whole_words };
+    let mut found = std::collections::BTreeMap::<usize, usize>::new();
+    let which = if all {
+        for (page, _) in &f.matches {
+            let n = found.entry(*page).or_default();
+            *n = n.saturating_add(1);
+        }
+        Which::All
+    } else {
+        let (page, range) = f.matches.get(f.current?)?;
+        let glyphs = view.texts.get(page)?.glyphs.get(range.clone())?;
+        let centre = |r: [f32; 4]| [(r[0] + r[2]) / 2.0, (r[1] + r[3]) / 2.0];
+        found.insert(*page, 1);
+        Which::At { page: *page, start: centre(glyphs.first()?.rect), end: centre(glyphs.last()?.rect) }
+    };
+    let pages: Vec<_> = found.keys().copied().collect();
+    match doc.plan_replace(&pages, &query, which, Some(&found)) {
+        Err(err) => Some(err.to_string()),
+        Ok(plan) => {
+            let skipped = plan.skipped_total();
+            view.pending_edit = plan.edit;
+            if plan.replaced == 0 {
+                Some(tl!("Nothing replaced").to_owned())
+            } else if skipped > 0 {
+                Some(crate::i18n::fmt(tl!("; skipped: {n}"), &[("n", &skipped.to_string())]).trim_start_matches("; ").to_owned())
+            } else {
+                None
+            }
+        }
     }
 }
